@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Imposter</title>
+<meta name="description" content="A pass-and-play party game: everyone gets the secret word except the imposter.">
+<style>
+:root{
+  --bg:#15112a; --panel:#211b3d; --panel2:#2c2552; --ink:#f4f1ff; --muted:#a9a2c9;
+  --accent:#ffcf3f; --accent-ink:#2a2000; --imp:#ff4f6d; --ok:#4fe0a5; --line:#3a3266;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:radial-gradient(120% 80% at 50% 0%,#2a1f5c 0%,var(--bg) 60%);background-attachment:fixed;
+  color:var(--ink);font:17px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;
+  display:flex;justify-content:center;padding:20px 16px calc(28px + env(safe-area-inset-bottom))}
+main{width:100%;max-width:480px}
+h1{font-size:2.4rem;margin:8px 0 2px;letter-spacing:-.02em;text-align:center}
+h1 span{color:var(--imp)}
+.tag{color:var(--muted);text-align:center;margin:0 0 22px}
+h2{font-size:1.15rem;margin:0 0 12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:16px}
+.muted{color:var(--muted)}
+.small{font-size:.9rem}
+button{font:inherit;cursor:pointer;border:0;border-radius:14px}
+.btn{display:block;width:100%;padding:15px;font-weight:700;font-size:1.05rem;background:var(--accent);color:var(--accent-ink)}
+.btn:active{transform:scale(.98)}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn.danger{background:var(--imp);color:#fff}
+.btn + .btn{margin-top:10px}
+.btn:disabled{opacity:.4;cursor:default}
+.row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.row .num{width:26px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+.row input{flex:1;min-width:0;font:inherit;padding:12px 14px;border-radius:12px;border:1px solid var(--line);
+  background:var(--panel2);color:var(--ink)}
+.row input:focus{outline:2px solid var(--accent);outline-offset:1px}
+.row .x{width:44px;height:44px;background:transparent;color:var(--muted);font-size:1.4rem;border:1px solid var(--line)}
+.add{background:transparent;color:var(--accent);font-weight:700;padding:10px 0;width:100%;text-align:left}
+.add:disabled{color:var(--muted);cursor:default}
+.err{color:var(--imp);min-height:1.2em;margin:6px 0 0;font-size:.95rem}
+.names{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.name{padding:20px 10px;background:var(--panel2);color:var(--ink);font-weight:700;font-size:1.1rem;
+  border:1px solid var(--line);word-break:break-word}
+.name:not(:disabled):hover{border-color:var(--accent)}
+.name:disabled{opacity:.45;cursor:default;font-weight:500}
+.name:disabled::after{content:" ✓";color:var(--ok)}
+.status{text-align:center;margin:14px 0 4px}
+.big{font-size:1.25rem;font-weight:700}
+/* Secret overlay */
+.overlay{position:fixed;inset:0;background:#0e0b1f;display:flex;align-items:center;justify-content:center;
+  padding:24px;z-index:10}
+.overlay[hidden]{display:none}
+.secret{width:100%;max-width:420px;text-align:center}
+.secret .who{color:var(--muted);margin-bottom:10px}
+.secret .label{color:var(--muted);text-transform:uppercase;letter-spacing:.12em;font-size:.8rem;margin-top:18px}
+.secret .word{font-size:2.6rem;font-weight:800;line-height:1.1;margin:6px 0;color:var(--accent);word-break:break-word}
+.secret .cat{font-size:1.4rem;font-weight:700;margin:4px 0}
+.secret .imp{font-size:2.2rem;font-weight:800;color:var(--imp);margin:6px 0}
+.secret .hint{font-size:1.4rem;font-weight:700;margin:4px 0}
+.ring{width:84px;height:84px;margin:26px auto 18px;position:relative}
+.ring svg{transform:rotate(-90deg)}
+.ring span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1.5rem}
+.answer .word{font-size:2.2rem}
+footer{text-align:center;margin-top:26px}
+footer a{color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Imp<span>o</span>ster</h1>
+  <p class="tag">Everyone knows the secret word… except one.</p>
+
+  <!-- Setup -->
+  <section id="setup">
+    <div class="card">
+      <h2>Who's playing?</h2>
+      <div id="rows"></div>
+      <button class="add" id="add">+ Add player</button>
+      <p class="err" id="err"></p>
+    </div>
+    <button class="btn" id="start">Start game</button>
+    <div class="card small muted" style="margin-top:16px">
+      <b style="color:var(--ink)">How to play.</b> Pass the phone around. Each player taps their name to see the
+      secret word and its category for up to 10 seconds. One random player is the <b style="color:var(--imp)">imposter</b>:
+      they only see the category and a vague hint. Take turns saying one word or clue about the secret word,
+      then vote on who the imposter is. The imposter wins if they blend in, or if they guess the word.
+    </div>
+  </section>
+
+  <!-- Round -->
+  <section id="round" hidden>
+    <div class="card">
+      <h2 id="roundTitle">Tap your name</h2>
+      <p class="muted small" id="roundHelp">Only you should look at the screen. Your secret shows for 10 seconds, and you can only open it once.</p>
+      <div class="names" id="names"></div>
+      <div id="allDone" hidden>
+        <p class="status big">Everyone's seen their secret!</p>
+        <p class="status muted" id="firstUp"></p>
+      </div>
+    </div>
+    <button class="btn" id="revealBtn" hidden>Reveal the imposter</button>
+    <button class="btn ghost" id="again">New word, same players</button>
+    <button class="btn ghost" id="edit">Change players</button>
+  </section>
+
+  <footer class="small"><a href="../">lavieboflip.github.io</a></footer>
+</main>
+
+<!-- One player's secret -->
+<div class="overlay" id="secret" hidden>
+  <div class="secret">
+    <div class="who" id="sWho"></div>
+    <div id="sBody"></div>
+    <div class="ring" aria-hidden="true">
+      <svg width="84" height="84"><circle cx="42" cy="42" r="36" fill="none" stroke="#3a3266" stroke-width="7"/>
+        <circle id="arc" cx="42" cy="42" r="36" fill="none" stroke="#ffcf3f" stroke-width="7" stroke-linecap="round"
+          stroke-dasharray="226.2" stroke-dashoffset="0"/></svg>
+      <span id="sCount">10</span>
+    </div>
+    <button class="btn" id="sDone">Got it, hide</button>
+  </div>
+</div>
+
+<!-- End-of-round answer -->
+<div class="overlay" id="answer" hidden>
+  <div class="secret answer">
+    <div class="label">The imposter was</div>
+    <div class="imp" id="aImp"></div>
+    <div class="label">The word was</div>
+    <div class="word" id="aWord"></div>
+    <div class="label">Category</div>
+    <div class="cat" id="aCat"></div>
+    <div class="label">Imposter's hint</div>
+    <div class="hint" id="aHint"></div>
+    <div style="height:24px"></div>
+    <button class="btn" id="aClose">Close</button>
+  </div>
+</div>
+
+<script>
+// Family-friendly word list: [category, word, imposter hint]. Hints are deliberately vague:
+// together with the category they should fit several words, not give the word away.
+const WORDS = [
+  // Animals
+  ["Animals","Penguin","Cold weather"],["Animals","Giraffe","Africa"],["Animals","Kangaroo","Strong legs"],
+  ["Animals","Octopus","Ocean"],["Animals","Owl","Night"],["Animals","Elephant","Heavy"],
+  ["Animals","Dolphin","Smart"],["Animals","Squirrel","Trees"],["Animals","Bee","Small"],
+  ["Animals","Turtle","Patient"],["Animals","Zebra","Grassland"],["Animals","Parrot","Colorful"],
+  ["Animals","Frog","Pond"],["Animals","Horse","Farm"],
+  // Food
+  ["Food","Pizza","Party"],["Food","Pancakes","Morning"],["Food","Taco","Handheld"],
+  ["Food","Sushi","Restaurant"],["Food","Popcorn","Salty"],["Food","Spaghetti","Dinner"],
+  ["Food","Ice cream","Summer"],["Food","Hot dog","Ballpark"],["Food","Watermelon","Picnic"],
+  ["Food","Cereal","Bowl"],["Food","Birthday cake","Celebration"],["Food","Peanut butter","Sandwich"],
+  ["Food","Apple","Healthy"],["Food","Cookies","Oven"],
+  // Places
+  ["Places","Beach","Vacation"],["Places","Library","Quiet"],["Places","Airport","Waiting"],
+  ["Places","Hospital","Busy"],["Places","Zoo","Field trip"],["Places","Movie theater","Dark"],
+  ["Places","Grocery store","Shopping"],["Places","Volcano","Hot"],["Places","Castle","Old"],
+  ["Places","Playground","Kids"],["Places","Space station","Far away"],["Places","Farm","Early morning"],
+  ["Places","Bowling alley","Weekend"],["Places","Water park","Lines"],
+  // Jobs
+  ["Jobs","Firefighter","Uniform"],["Jobs","Teacher","Patience"],["Jobs","Chef","Busy hands"],
+  ["Jobs","Astronaut","Training"],["Jobs","Pilot","Travel"],["Jobs","Doctor","Helpful"],
+  ["Jobs","Mail carrier","Walking"],["Jobs","Lifeguard","Summer job"],["Jobs","Farmer","Outdoors"],
+  ["Jobs","Dentist","Appointments"],["Jobs","Magician","Audience"],["Jobs","Police officer","Car"],
+  ["Jobs","Zookeeper","Feeding"],["Jobs","Librarian","Organized"],
+  // Characters
+  ["Characters","Pirate","Adventure"],["Characters","Wizard","Old"],["Characters","Knight","Brave"],
+  ["Characters","Princess","Fancy"],["Characters","Superhero","Secret"],["Characters","Robot","Metal"],
+  ["Characters","Ghost","Spooky"],["Characters","Santa Claus","Winter"],["Characters","Mermaid","Water"],
+  ["Characters","Cowboy","Hat"],["Characters","Ninja","Quiet"],["Characters","Dragon","Big"],
+  ["Characters","Alien","Strange"],["Characters","Snowman","Seasonal"],
+  // Famous people
+  ["Famous People","Albert Einstein","Thinker"],["Famous People","Abraham Lincoln","History"],
+  ["Famous People","Leonardo da Vinci","Artist"],["Famous People","Neil Armstrong","Explorer"],
+  ["Famous People","Thomas Edison","Inventor"],["Famous People","George Washington","Leader"],
+  ["Famous People","Taylor Swift","Music"],["Famous People","Michael Jordan","Athlete"],
+  ["Famous People","Marie Curie","Science"],["Famous People","Walt Disney","Creative"],
+  ["Famous People","Amelia Earhart","Adventurer"],["Famous People","Mozart","Talented"],
+  ["Famous People","William Shakespeare","Writer"],["Famous People","Cleopatra","Ruler"],
+  // Actions
+  ["Actions","Swimming","Exercise"],["Actions","Sneezing","Sudden"],["Actions","Juggling","Practice"],
+  ["Actions","Brushing teeth","Routine"],["Actions","Dancing","Party"],["Actions","Sleeping","Night"],
+  ["Actions","Fishing","Patience"],["Actions","Painting","Creative"],["Actions","Skateboarding","Balance"],
+  ["Actions","Cooking","Kitchen"],["Actions","Laughing","Happy"],["Actions","Camping","Outdoors"],
+  ["Actions","Yawning","Tired"],["Actions","Hiccuping","Annoying"],["Actions","Whistling","Sound"],
+  // Household things
+  ["Household Things","Umbrella","Weather"],["Household Things","Toothbrush","Bathroom"],
+  ["Household Things","Pillow","Soft"],["Household Things","Refrigerator","Kitchen"],
+  ["Household Things","Television","Living room"],["Household Things","Scissors","Sharp"],
+  ["Household Things","Candle","Glow"],["Household Things","Clock","Wall"],
+  ["Household Things","Backpack","School"],["Household Things","Mirror","Glass"],
+  ["Household Things","Ladder","Garage"],["Household Things","Vacuum cleaner","Noisy"],
+  ["Household Things","Keys","Pocket"],["Household Things","Smartphone","Battery"],
+  // Sports & games
+  ["Sports & Games","Soccer","Field"],["Sports & Games","Basketball","Team"],
+  ["Sports & Games","Chess","Strategy"],["Sports & Games","Tennis","Court"],
+  ["Sports & Games","Golf","Slow-paced"],["Sports & Games","Baseball","Summer"],
+  ["Sports & Games","Hide and seek","Counting"],["Sports & Games","Hockey","Cold"],
+  ["Sports & Games","Surfing","Board"],["Sports & Games","Tag","Running"],
+  ["Sports & Games","Ping pong","Table"],["Sports & Games","Volleyball","Net"],
+  // Vehicles
+  ["Vehicles","Bicycle","Helmet"],["Vehicles","Helicopter","Sky"],["Vehicles","Submarine","Deep"],
+  ["Vehicles","Train","Tracks"],["Vehicles","Hot air balloon","Colorful"],["Vehicles","School bus","Yellow"],
+  ["Vehicles","Rocket","Fast"],["Vehicles","Sailboat","Wind"],["Vehicles","Scooter","Wheels"],
+  ["Vehicles","Fire truck","Siren"],
+];
+
+const MAX = 10, SHOW_SECONDS = 10;
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+function rand(n) {  // fair random integer in 0..n-1
+  const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n;
+}
+
+// ---------- Setup ----------
+let names = store.get("imposter.names", ["", "", ""]);
+if (!Array.isArray(names) || !names.length) names = ["", "", ""];
+
+function renderRows() {
+  const rows = $("rows"); rows.innerHTML = "";
+  names.forEach((n, i) => {
+    const row = document.createElement("div"); row.className = "row";
+    row.innerHTML = `<span class="num">${i + 1}</span>
+      <input maxlength="20" autocomplete="off" autocapitalize="words" placeholder="Player ${i + 1}">
+      <button class="x" aria-label="Remove player ${i + 1}">×</button>`;
+    const input = row.querySelector("input"); input.value = n;
+    input.addEventListener("input", () => { names[i] = input.value; store.set("imposter.names", names); });
+    input.addEventListener("keydown", e => {
+      if (e.key !== "Enter") return;
+      const next = rows.querySelectorAll("input")[i + 1];
+      if (next) next.focus(); else if (names.length < MAX) { addPlayer(); }
+    });
+    const x = row.querySelector(".x");
+    x.disabled = names.length <= 1; x.style.visibility = names.length <= 1 ? "hidden" : "";
+    x.addEventListener("click", () => { names.splice(i, 1); store.set("imposter.names", names); renderRows(); });
+    rows.appendChild(row);
+  });
+  $("add").disabled = names.length >= MAX;
+  $("add").textContent = names.length >= MAX ? "10 players max" : "+ Add player";
+}
+function addPlayer() {
+  if (names.length >= MAX) return;
+  names.push(""); store.set("imposter.names", names); renderRows();
+  const inputs = $("rows").querySelectorAll("input"); inputs[inputs.length - 1].focus();
+}
+$("add").addEventListener("click", addPlayer);
+
+function cleanNames() {
+  const list = names.map((n, i) => n.trim() || `Player ${i + 1}`);
+  const seen = new Set();
+  for (const n of list) {
+    const k = n.toLowerCase();
+    if (seen.has(k)) return { error: `Two players are called “${n}”. Give everyone a different name.` };
+    seen.add(k);
+  }
+  return { list };
+}
+
+// ---------- Round ----------
+let round = null;  // { players, imposter, word: [cat, word, hint], seen: Set }
+
+function nextWord() {
+  // Walk through a shuffled deck so words don't repeat until all have been used.
+  let deck = store.get("imposter.deck", []);
+  deck = deck.filter(i => Number.isInteger(i) && i >= 0 && i < WORDS.length);
+  if (!deck.length) {
+    deck = WORDS.map((_, i) => i);
+    for (let i = deck.length - 1; i > 0; i--) { const j = rand(i + 1); [deck[i], deck[j]] = [deck[j], deck[i]]; }
+  }
+  const i = deck.pop(); store.set("imposter.deck", deck);
+  return WORDS[i];
+}
+
+function startRound(players) {
+  round = { players, imposter: rand(players.length), word: nextWord(), seen: new Set() };
+  $("setup").hidden = true; $("round").hidden = false;
+  renderNames();
+}
+
+function renderNames() {
+  const box = $("names"); box.innerHTML = "";
+  round.players.forEach((p, i) => {
+    const b = document.createElement("button"); b.className = "name"; b.textContent = p;
+    b.disabled = round.seen.has(i);
+    b.addEventListener("click", () => showSecret(i));
+    box.appendChild(b);
+  });
+  const done = round.seen.size === round.players.length;
+  $("allDone").hidden = !done; $("revealBtn").hidden = !done;
+  $("roundHelp").hidden = done;
+  $("roundTitle").textContent = done ? "Time to talk" : "Tap your name";
+  if (done) $("firstUp").textContent = `${round.players[rand(round.players.length)]} goes first. Give one clue each, then vote!`;
+}
+
+let timer = null;
+function showSecret(i) {
+  if (round.seen.has(i)) return;
+  round.seen.add(i);  // one look only, even if the page is closed mid-reveal
+  const [cat, word, hint] = round.word;
+  const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  $("sWho").textContent = round.players[i];
+  $("sBody").innerHTML = i === round.imposter
+    ? `<div class="imp">You're the imposter!</div>
+       <div class="label">Category</div><div class="cat">${esc(cat)}</div>
+       <div class="label">Your hint</div><div class="hint">${esc(hint)}</div>
+       <p class="muted small" style="margin-top:14px">Blend in. Don't get caught.</p>`
+    : `<div class="label">The secret word</div><div class="word">${esc(word)}</div>
+       <div class="label">Category</div><div class="cat">${esc(cat)}</div>
+       <p class="muted small" style="margin-top:14px">Keep it secret. Find the imposter.</p>`;
+  $("secret").hidden = false;
+
+  const end = performance.now() + SHOW_SECONDS * 1000;
+  const arc = $("arc"), full = 226.2;
+  const tick = () => {
+    const left = Math.max(0, end - performance.now());
+    $("sCount").textContent = Math.ceil(left / 1000);
+    arc.style.strokeDashoffset = String(full * (1 - left / (SHOW_SECONDS * 1000)));
+    if (left <= 0) hideSecret();
+  };
+  clearInterval(timer);
+  tick();
+  timer = setInterval(tick, 100);
+}
+function hideSecret() {
+  clearInterval(timer);
+  $("secret").hidden = true; $("sBody").innerHTML = "";
+  renderNames();
+}
+$("sDone").addEventListener("click", hideSecret);
+// Hide the secret if the phone is locked or the tab is switched.
+document.addEventListener("visibilitychange", () => { if (document.hidden && !$("secret").hidden) hideSecret(); });
+
+$("start").addEventListener("click", () => {
+  const r = cleanNames();
+  $("err").textContent = r.error || "";
+  if (!r.error) startRound(r.list);
+});
+$("again").addEventListener("click", () => startRound(round.players));
+$("edit").addEventListener("click", () => {
+  round = null; $("round").hidden = true; $("setup").hidden = false; renderRows();
+});
+$("revealBtn").addEventListener("click", () => {
+  const [cat, word, hint] = round.word;
+  $("aImp").textContent = round.players[round.imposter];
+  $("aWord").textContent = word; $("aCat").textContent = cat; $("aHint").textContent = hint;
+  $("answer").hidden = false;
+});
+$("aClose").addEventListener("click", () => { $("answer").hidden = true; });
+
+renderRows();
+</script>
+</body>
+</html>
