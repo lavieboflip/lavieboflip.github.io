@@ -46,6 +46,9 @@ button{font:inherit;cursor:pointer;border:0;border-radius:14px}
 .name:disabled{opacity:.45;cursor:default;font-weight:500}
 .name:disabled::after{content:" ✓";color:var(--ok)}
 .status{text-align:center;margin:14px 0 4px}
+.order{margin:12px auto 4px;padding:0;list-style:none;counter-reset:o;max-width:320px}
+.order li{counter-increment:o;display:flex;align-items:center;gap:12px;padding:10px 14px;margin:6px 0;border-radius:12px;background:rgba(255,255,255,.07);font-size:1.1rem;font-weight:600}
+.order li::before{content:counter(o);display:grid;place-items:center;min-width:30px;height:30px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-size:.95rem}
 .big{font-size:1.25rem;font-weight:700}
 /* Secret overlay */
 .overlay{position:fixed;inset:0;background:#0e0b1f;display:flex;align-items:center;justify-content:center;
@@ -96,7 +99,8 @@ footer a{color:var(--muted)}
       <div class="names" id="names"></div>
       <div id="allDone" hidden>
         <p class="status big">Everyone's seen their secret!</p>
-        <p class="status muted" id="firstUp"></p>
+        <p class="status muted" id="firstUp">Give one clue each, in this order, then vote!</p>
+        <ol class="order" id="order"></ol>
       </div>
     </div>
     <button class="btn" id="revealBtn" hidden>Reveal the imposter</button>
@@ -278,7 +282,9 @@ function nextWord() {
 }
 
 function startRound(players) {
-  round = { players, imposter: rand(players.length), word: nextWord(), seen: new Set() };
+  const order = players.map((_, i) => i);
+  for (let i = order.length - 1; i > 0; i--) { const j = rand(i + 1); [order[i], order[j]] = [order[j], order[i]]; }
+  round = { players, imposter: rand(players.length), word: nextWord(), seen: new Set(), order };
   $("setup").hidden = true; $("round").hidden = false;
   renderNames();
 }
@@ -295,7 +301,10 @@ function renderNames() {
   $("allDone").hidden = !done; $("revealBtn").hidden = !done;
   $("roundHelp").hidden = done;
   $("roundTitle").textContent = done ? "Time to talk" : "Tap your name";
-  if (done) $("firstUp").textContent = `${round.players[rand(round.players.length)]} goes first. Give one clue each, then vote!`;
+  $("order").innerHTML = "";
+  if (done) round.order.forEach(i => {
+    const li = document.createElement("li"); li.textContent = round.players[i]; $("order").appendChild(li);
+  });
 }
 
 let timer = null;
