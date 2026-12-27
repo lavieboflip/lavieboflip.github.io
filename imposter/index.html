@@ -46,6 +46,12 @@ button{font:inherit;cursor:pointer;border:0;border-radius:14px}
 .name:disabled{opacity:.45;cursor:default;font-weight:500}
 .name:disabled::after{content:" ✓";color:var(--ok)}
 .status{text-align:center;margin:14px 0 4px}
+.modes{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:var(--panel2);padding:5px;border-radius:14px;border:1px solid var(--line)}
+.modes button{padding:11px 4px;background:transparent;color:var(--muted);font-weight:700;font-size:1rem}
+.modes button.on{background:var(--accent);color:var(--accent-ink)}
+#modeHelp{margin:10px 2px 0;min-height:2.6em}
+.badge{display:inline-block;margin-left:8px;padding:2px 9px;border-radius:999px;font-size:.75rem;font-weight:700;vertical-align:middle;
+  background:var(--panel2);border:1px solid var(--line);color:var(--muted)}
 .order{margin:12px auto 4px;padding:0;list-style:none;counter-reset:o;max-width:320px}
 .order li{counter-increment:o;display:flex;align-items:center;gap:12px;padding:10px 14px;margin:6px 0;border-radius:12px;background:rgba(255,255,255,.07);font-size:1.1rem;font-weight:600}
 .order li::before{content:counter(o);display:grid;place-items:center;min-width:30px;height:30px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-size:.95rem}
@@ -82,11 +88,18 @@ footer a{color:var(--muted)}
       <button class="add" id="add">+ Add player</button>
       <p class="err" id="err"></p>
     </div>
+    <div class="card" style="margin-top:16px">
+      <h2>Difficulty</h2>
+      <div class="modes" id="modes">
+        <button data-mode="easy">Easy</button><button data-mode="hard">Hard</button><button data-mode="expert">Expert</button>
+      </div>
+      <p class="muted small" id="modeHelp"></p>
+    </div>
     <button class="btn" id="start">Start game</button>
     <div class="card small muted" style="margin-top:16px">
       <b style="color:var(--ink)">How to play.</b> Pass the phone around. Each player taps their name to see the
       secret word and its category for up to 10 seconds. One random player is the <b style="color:var(--imp)">imposter</b>:
-      they only see the category and a vague hint. Take turns saying one word or clue about the secret word,
+      depending on the difficulty, they get the category and a vague hint (Easy), just the hint (Hard), or nothing at all (Expert). Take turns saying one word or clue about the secret word,
       then vote on who the imposter is. The imposter wins if they blend in, or if they guess the word.
     </div>
   </section>
@@ -267,6 +280,20 @@ function cleanNames() {
 }
 
 // ---------- Round ----------
+const MODES = {
+  easy:   { cat: true,  hint: true,  help: "The imposter sees the category and a vague hint." },
+  hard:   { cat: false, hint: true,  help: "The imposter only gets a vague hint. No category." },
+  expert: { cat: false, hint: false, help: "The imposter gets nothing. Pure bluffing." },
+};
+let mode = MODES[store.get("imposter.mode", "easy")] ? store.get("imposter.mode", "easy") : "easy";
+function renderModes() {
+  document.querySelectorAll("#modes button").forEach(b => b.classList.toggle("on", b.dataset.mode === mode));
+  $("modeHelp").textContent = MODES[mode].help;
+}
+document.querySelectorAll("#modes button").forEach(b => b.addEventListener("click", () => {
+  mode = b.dataset.mode; store.set("imposter.mode", mode); renderModes();
+}));
+renderModes();
 let round = null;  // { players, imposter, word: [cat, word, hint], seen: Set }
 
 function nextWord() {
@@ -284,7 +311,7 @@ function nextWord() {
 function startRound(players) {
   const order = players.map((_, i) => i);
   for (let i = order.length - 1; i > 0; i--) { const j = rand(i + 1); [order[i], order[j]] = [order[j], order[i]]; }
-  round = { players, imposter: rand(players.length), word: nextWord(), seen: new Set(), order };
+  round = { mode, players, imposter: rand(players.length), word: nextWord(), seen: new Set(), order };
   $("setup").hidden = true; $("round").hidden = false;
   renderNames();
 }
@@ -300,7 +327,8 @@ function renderNames() {
   const done = round.seen.size === round.players.length;
   $("allDone").hidden = !done; $("revealBtn").hidden = !done;
   $("roundHelp").hidden = done;
-  $("roundTitle").textContent = done ? "Time to talk" : "Tap your name";
+  $("roundTitle").innerHTML = (done ? "Time to talk" : "Tap your name") +
+    `<span class="badge">${round.mode[0].toUpperCase() + round.mode.slice(1)}</span>`;
   $("order").innerHTML = "";
   if (done) round.order.forEach(i => {
     const li = document.createElement("li"); li.textContent = round.players[i]; $("order").appendChild(li);
@@ -316,8 +344,9 @@ function showSecret(i) {
   $("sWho").textContent = round.players[i];
   $("sBody").innerHTML = i === round.imposter
     ? `<div class="imp">You're the imposter!</div>
-       <div class="label">Category</div><div class="cat">${esc(cat)}</div>
-       <div class="label">Your hint</div><div class="hint">${esc(hint)}</div>
+       ${MODES[round.mode].cat ? `<div class="label">Category</div><div class="cat">${esc(cat)}</div>` : ""}
+       ${MODES[round.mode].hint ? `<div class="label">Your hint</div><div class="hint">${esc(hint)}</div>` : ""}
+       ${MODES[round.mode].hint ? "" : `<p class="hint" style="margin-top:10px">No hints this time.<br>Listen closely and bluff!</p>`}
        <p class="muted small" style="margin-top:14px">Blend in. Don't get caught.</p>`
     : `<div class="label">The secret word</div><div class="word">${esc(word)}</div>
        <div class="label">Category</div><div class="cat">${esc(cat)}</div>
